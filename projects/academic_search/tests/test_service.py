@@ -872,3 +872,30 @@ def test_ubyt_journal_list_paginates_through_every_match():
     direct = client.get("/api/v1/ubyt/journals", params={"category": "ssci", "limit": 100, "page": 33}).json()
     assert direct["total"] == 3278
     assert len(direct["journals"]) == 78
+
+
+def test_search_ranks_papers_found_by_several_sources_first_and_lists_those_sources():
+    from academic_search.config import Config
+    from academic_search.engine import AcademicSearchEngine
+    from academic_search.tests.test_reproducibility import FixtureSearcher
+
+    config = Config()
+    engine = AcademicSearchEngine(config)
+    engine._searchers = [
+        FixtureSearcher(config, "OpenAlex", [
+            Article("Single source paper from OpenAlex", "https://example.org/a", doi="10.1/a", source="OpenAlex"),
+            Article("Paper both sources returned", "https://example.org/shared", doi="10.1/shared", source="OpenAlex"),
+        ]),
+        FixtureSearcher(config, "Scopus", [
+            Article("Single source paper from Scopus", "https://example.org/b", doi="10.1/b", source="Scopus"),
+            Article("Paper both sources returned", "https://example.org/shared-scopus", doi="10.1/shared", source="Scopus"),
+        ]),
+    ]
+    client, _, _ = make_client(engine)
+
+    payload = client.get("/api/v1/search", params={"q": "paper", "providers": "openalex,scopus", "limit": 10}).json()
+
+    assert payload["results"][0]["title"] == "Paper both sources returned"
+    assert payload["results"][0]["found_in"] == ["OpenAlex", "Scopus"]
+    assert payload["results"][1]["found_in"] == ["OpenAlex"]
+    assert payload["manifest"]["ranking"] == {"method": "reciprocal-rank-fusion", "k": 60, "tier_size": 10}

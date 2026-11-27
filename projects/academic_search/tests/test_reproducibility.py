@@ -75,7 +75,7 @@ def test_global_limit_and_conservative_deduplication_preserve_distinct_short_tit
     assert [article.title for article in result.articles].count("AI") == 2
 
 
-def test_merged_results_interleave_provider_ranks_instead_of_sorting_by_year():
+def test_merged_results_keep_provider_rank_order_when_no_paper_is_shared():
     config = Config()
     first = FixtureSearcher(config, "First", [
         Article("First source best match", "https://a1", year="2010"),
@@ -93,7 +93,58 @@ def test_merged_results_interleave_provider_ranks_instead_of_sorting_by_year():
     ]
     assert [outcome.provider for outcome in result.provider_outcomes] == ["First", "Second"]
     assert result.search_time is not None
-    assert result.manifest()["ordering_version"] == "provider-rank-interleave-v1"
+    assert result.manifest()["ordering_version"] == "reciprocal-rank-fusion-k60-tiered-v1"
+    assert result.manifest()["ranking"]["method"] == "reciprocal-rank-fusion"
+
+
+def test_papers_found_by_several_sources_rank_above_single_source_matches():
+    config = Config()
+    first = FixtureSearcher(config, "First", [
+        Article("Only the first source has this", "https://a1", doi="10.1/a1", source="First"),
+        Article("Both sources agree on this paper", "https://shared-a", doi="10.1/shared", source="First"),
+    ])
+    second = FixtureSearcher(config, "Second", [
+        Article("Only the second source has this", "https://b1", doi="10.1/b1", source="Second"),
+        Article("Both sources agree on this paper", "https://shared-b", doi="10.1/shared", source="Second"),
+    ])
+
+    result = fixture_engine(first, second).search("research", max_results=10, use_all_sources=True)
+
+    assert [article.title for article in result.articles] == [
+        "Both sources agree on this paper", "Only the first source has this", "Only the second source has this",
+    ]
+    shared = result.articles[0]
+    assert shared.url == "https://shared-a"
+    assert shared.provider_sources == ["First", "Second"]
+    assert result.articles[1].provider_sources == ["First"]
+
+
+def test_fused_page_order_does_not_change_when_later_pages_fetch_deeper_ranks():
+    config = Config()
+
+    def ranked(prefix, count):
+        return [Article(f"{prefix} paper number {rank:02d}", f"https://{prefix}/{rank}", doi=f"10.1/{prefix}{rank}")
+                for rank in range(count)]
+
+    # A paper both sources return deep in their lists must not jump into page 1
+    # once page 2 fetches those deeper ranks.
+    deep = Article("Shared deep paper for both", "https://deep", doi="10.1/deep")
+    first_full = ranked("first", 6) + [deep]
+    second_full = ranked("second", 6) + [deep]
+    page_size = 3
+
+    def fused(depth):
+        engine = fixture_engine(FixtureSearcher(config, "First", first_full[:depth]),
+                                FixtureSearcher(config, "Second", second_full[:depth]))
+        return [article.title for article in
+                engine.search("research", max_results=50, use_all_sources=True, rank_window=page_size).articles]
+
+    page_one_pool = fused(page_size + 1)
+    page_two_pool = fused(2 * page_size + 1)
+    deeper_pool = fused(len(first_full))
+    assert page_two_pool[:page_size] == page_one_pool[:page_size]
+    assert deeper_pool[:2 * page_size] == page_two_pool[:2 * page_size]
+    assert "Shared deep paper for both" in deeper_pool
 
 
 def test_arxiv_query_requires_every_term_unless_user_wrote_operators():

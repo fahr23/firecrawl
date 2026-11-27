@@ -392,6 +392,7 @@ def _serialize_article(article: Article) -> Optional[Dict[str, Any]]:
         "abstract": article.abstract,
         **({"search_snippet": snippet} if snippet else {}),
         "source": article.source,
+        "found_in": article.provider_sources,
         "is_open_access": article.is_open_access,
         "citation_count": article.citation_count,
         "keywords": [keyword for keyword in (article.keywords or []) if isinstance(keyword, str)],
@@ -546,7 +547,12 @@ async def fetch_literature(
     fetch_target = window_end + 1
     max_candidates = MAX_SEARCH_PAGE * MAX_SEARCH_SIZE + 1
     candidate_limit = min(fetch_target * 3 if category != "all" else fetch_target, max_candidates)
-    extra = {"prefer_recent": True} if for_watch and isinstance(engine, AcademicSearchEngine) else {}
+    extra = {}
+    if isinstance(engine, AcademicSearchEngine):
+        # The page size keeps the fused ranking of earlier pages fixed as later pages fetch deeper.
+        extra["rank_window"] = limit
+        if for_watch:
+            extra["prefer_recent"] = True
     try:
         result = await run_in_threadpool(
             engine.search, query, candidate_limit, False, year_min, year_max, provider_names, **extra,

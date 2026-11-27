@@ -149,6 +149,27 @@ function element(tag, className, text) {
   return node;
 }
 
+// Hide all but the first `visible` children of a list; returns a button that shows the rest.
+function collapseList(list, visible, noun) {
+  list.showMoreButton?.remove();
+  list.showMoreButton = null;
+  const items = [...list.children];
+  if (items.length <= visible + 2) return null;
+  for (const item of items.slice(visible)) item.hidden = true;
+  const more = element("button", "secondary show-more", `Show ${items.length - visible} more ${noun}`);
+  more.type = "button";
+  more.addEventListener("click", () => {
+    for (const item of items) item.hidden = false;
+    more.remove();
+    list.showMoreButton = null;
+    const first = items[visible];
+    first.tabIndex = -1;
+    first.focus();
+  });
+  list.showMoreButton = more;
+  return more;
+}
+
 function jsonOptions(data, method = "POST", signal) {
   return { method, signal, headers: { "content-type": "application/json" }, body: JSON.stringify(data) };
 }
@@ -267,10 +288,32 @@ function startRequest(key) {
   return controller.signal;
 }
 
+function errorMessage(payload, status, fallback) {
+  const detail = payload?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail)) {
+    // FastAPI validation errors arrive as a list of {loc, msg}.
+    const messages = detail.map((item) => {
+      const field = Array.isArray(item?.loc) ? item.loc.at(-1) : null;
+      return item?.msg ? (typeof field === "string" ? `${field.replaceAll("_", " ")}: ${item.msg}` : item.msg) : null;
+    }).filter(Boolean);
+    if (messages.length) return messages.join("; ");
+  }
+  if (status === 504) return `${fallback} The service took too long to respond.`;
+  if (status === 502 || status === 503) return `${fallback} The service is unavailable right now.`;
+  return fallback;
+}
+
 async function requestJson(url, options, fallback) {
   const response = await fetch(url, options);
-  const payload = await response.json();
-  if (!response.ok) throw new Error(typeof payload.detail === "string" ? payload.detail : fallback);
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch {
+    // Proxies and gateways answer errors with HTML; report the status instead of a parse error.
+  }
+  if (!response.ok) throw new Error(errorMessage(payload, response.status, fallback));
+  if (payload === null) throw new Error(fallback);
   return payload;
 }
 
@@ -385,6 +428,11 @@ function selectedProjectId() {
   return state.projectId;
 }
 
+function checkYearRange(minInput, maxInput) {
+  const reversed = minInput.value && maxInput.value && Number(minInput.value) > Number(maxInput.value);
+  maxInput.setCustomValidity(reversed ? "“To year” must be the same as or later than “From year”." : "");
+}
+
 function applySearchSettings(query, category, providers, yearMin, yearMax, limit = 20) {
   queryInput.value = query || "";
   form.elements.mode.value = "online";
@@ -393,6 +441,7 @@ function applySearchSettings(query, category, providers, yearMin, yearMax, limit
   setSelectedProviders(providers);
   form.elements.year_min.value = yearMin ?? "";
   form.elements.year_max.value = yearMax ?? "";
+  checkYearRange(form.elements.year_min, form.elements.year_max);
   const limitSelect = form.elements.limit;
   limitSelect.querySelector("[data-saved-limit]")?.remove();
   if (![...limitSelect.options].some((option) => option.value === String(limit))) {
@@ -408,6 +457,26 @@ function setTopicMenu(expanded) {
   topicMenu.hidden = !expanded;
 }
 
+const workspaceTabBar = document.querySelector(".workspace-tabs");
+
+function updateTabBarEdges() {
+  const { scrollLeft, clientWidth, scrollWidth } = workspaceTabBar;
+  workspaceTabBar.classList.toggle("more-left", scrollLeft > 2);
+  workspaceTabBar.classList.toggle("more-right", scrollLeft + clientWidth < scrollWidth - 2);
+}
+
+// Keep the selected tab visible when the tab bar scrolls sideways on narrow screens.
+function revealTab(tab) {
+  const bar = workspaceTabBar.getBoundingClientRect();
+  const box = tab.getBoundingClientRect();
+  if (box.left < bar.left) workspaceTabBar.scrollLeft -= bar.left - box.left + 24;
+  else if (box.right > bar.right) workspaceTabBar.scrollLeft += box.right - bar.right + 24;
+  updateTabBarEdges();
+}
+
+workspaceTabBar.addEventListener("scroll", updateTabBarEdges, { passive: true });
+new ResizeObserver(updateTabBarEdges).observe(workspaceTabBar);
+
 function selectView(selected, focus = false) {
   for (const tab of workspaceTabs) {
     const active = tab === selected;
@@ -415,7 +484,8 @@ function selectView(selected, focus = false) {
     tab.tabIndex = active ? 0 : -1;
     document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
   }
-  if (focus) selected.focus();
+  revealTab(selected);
+  if (focus) selected.focus({ preventScroll: true });
   document.dispatchEvent(new Event("academic-workspace-change"));
 }
 
@@ -604,38 +674,83 @@ setTopicMenu(!compactWorkspace.matches);
 
 function renderCoverage(entries, outcomes) {
   coverage.replaceChildren();
-  const counts = new Map(
-    (outcomes || []).map((outcome) => [String(outcome.provider).toLowerCase(), outcome.returned_count])
+  const byProvider = new Map(
+    (outcomes || []).map((outcome) => [String(outcome.provider).toLowerCase(), outcome])
   );
   for (const entry of entries || []) {
-    const count = counts.get(String(entry.provider).toLowerCase());
-    const detail = entry.status === "responded" && count
-      ? `${count} found`
+    const outcome = byProvider.get(String(entry.provider).toLowerCase());
+    const fetched = Number(outcome?.returned_count) || 0;
+    const total = Number(outcome?.total_found) || 0;
+    // returned_count is the candidate pool fetched for ranking, not the number of matches;
+    // only a provider-reported total larger than that pool is shown as a match count.
+    const detail = entry.status === "responded" && total > fetched
+      ? `${total.toLocaleString()} matches`
       : COVERAGE_LABELS[entry.status] || entry.status;
     const item = element("span", `coverage-item ${entry.status}`);
     item.append(element("strong", "", entry.provider), element("span", "", detail));
-    if (entry.error_code && entry.error_code !== entry.status) item.title = entry.error_code;
+    const notes = [];
+    if (entry.status === "responded" && fetched) {
+      notes.push(`${fetched.toLocaleString()} candidates retrieved for ranking`
+        + (total > fetched ? ` from ${total.toLocaleString()} records ${entry.provider} reported` : ""));
+    }
+    if (entry.error_code && entry.error_code !== entry.status) notes.push(entry.error_code);
+    if (notes.length) item.title = notes.join(" · ");
     coverage.append(item);
   }
   coverage.hidden = !entries?.length;
 }
 
+const AUTHOR_PREVIEW_CHARS = 140;
+
+function authorList(authors) {
+  const full = String(authors || "").trim();
+  if (!full) return null;
+  const wrapper = element("span", "paper-authors");
+  if (full.length <= AUTHOR_PREVIEW_CHARS + 20) {
+    wrapper.textContent = full;
+    return wrapper;
+  }
+  const breakAt = Math.max(full.lastIndexOf(",", AUTHOR_PREVIEW_CHARS), full.lastIndexOf(";", AUTHOR_PREVIEW_CHARS));
+  const short = `${full.slice(0, breakAt > 40 ? breakAt : AUTHOR_PREVIEW_CHARS).trim()} … et al.`;
+  const text = element("span", "", short);
+  text.title = full;
+  const toggle = element("button", "link-button author-toggle", "Show all authors");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", () => {
+    const expanded = toggle.getAttribute("aria-expanded") !== "true";
+    text.textContent = expanded ? full : short;
+    toggle.textContent = expanded ? "Show fewer authors" : "Show all authors";
+    toggle.setAttribute("aria-expanded", String(expanded));
+  });
+  wrapper.append(text, " ", toggle);
+  return wrapper;
+}
+
 function paperCard(paper, origin) {
   const item = element("li", "paper");
   const content = element("article");
-  const source = element(
-    "span",
-    "source-tag",
-    `${paper.category_label} · ${paper.source || "Unknown source"}`
-  );
-  source.title = `Paper record from ${paper.source || "an unknown source"}. `
+  const sources = paper.found_in?.length ? paper.found_in : [paper.source || "Unknown source"];
+  const source = element("span", "source-tag", `${paper.category_label} · ${sources.join(" + ")}`);
+  source.title = (sources.length > 1
+    ? `Returned by ${sources.length} sources: ${sources.join(", ")}. Papers found by several sources rank higher. `
+    : `Paper record from ${sources[0]}. `)
     + "The category is derived from keyword rules, not supplied by the provider.";
   const title = element("h3", "", paper.title || "Untitled paper");
-  const metaParts = [paper.authors, paper.journal, paper.publication_date || paper.year, paper.doi ? `DOI ${paper.doi}` : null].filter(Boolean);
-  const meta = element("p", "meta", metaParts.join(" · "));
+  const metaParts = [paper.journal, paper.publication_date || paper.year, paper.doi ? `DOI ${paper.doi}` : null].filter(Boolean);
+  const authors = authorList(paper.authors);
+  const meta = element("p", "meta");
+  if (authors) meta.append(authors);
+  if (metaParts.length) meta.append(`${authors ? " · " : ""}${metaParts.join(" · ")}`);
 
+  if (paper.is_retracted) {
+    item.classList.add("retracted");
+    const notice = element("span", "retraction-badge", "Retracted");
+    notice.title = `${paper.source || "The source"} marks this paper as retracted. Check the retraction notice before citing it.`;
+    content.append(notice);
+  }
   content.append(source, title);
-  if (metaParts.length) content.append(meta);
+  if (authors || metaParts.length) content.append(meta);
   if (paper.retrieval_kind === "saved") {
     const date = paper.library_observed_at && new Date(paper.library_observed_at).toLocaleDateString();
     content.append(element("span", "library-paper-tag", date ? `Saved copy · ${date}` : "Saved copy"));
@@ -887,6 +1002,10 @@ async function runSearch(page = 1, previous = null) {
   }
   const cached = search.pages.get(page);
   if (cached) {
+    // Cancel a page that is still loading so it cannot replace this one when it arrives.
+    startRequest("papers");
+    submitButton.disabled = false;
+    resultsSection.setAttribute("aria-busy", "false");
     emptyState.hidden = true;
     showPaperResults(cached);
     return;
@@ -1139,11 +1258,9 @@ async function loadCatalogJournals(query = "", page = 1) {
   journalCatalogStatus.textContent = "Loading journals…";
   journalCatalogCard.classList.add("loading");
   try {
-    const response = await fetch(`/api/v1/journal-catalog/journals?${params}`, {
+    const payload = await requestJson(`/api/v1/journal-catalog/journals?${params}`, {
       signal: controller.signal,
-    });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.detail || "Journal catalog failed");
+    }, "Journal catalog failed.");
     if (!controller.signal.aborted) renderCatalogJournals(payload);
   } catch (error) {
     if (error.name !== "AbortError") journalCatalogStatus.textContent = error.message;
@@ -1157,9 +1274,8 @@ async function loadJournalCategories() {
   journalCategorySelect.firstChild.value = "";
   const params = new URLSearchParams({ provider: journalProviderSelect.value, limit: "100" });
   try {
-    const response = await fetch(`/api/v1/journal-catalog/categories?${params}`);
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.detail || "Categories could not be loaded");
+    const payload = await requestJson(`/api/v1/journal-catalog/categories?${params}`, {},
+      "Categories could not be loaded.");
     for (const category of payload.categories || []) {
       const option = element("option", "", category.label);
       option.value = category.id;
@@ -1275,6 +1391,7 @@ function resetJournalWorkspace() {
   journalTopicsInput.value = "";
   document.querySelector("#journal-year-min").value = "";
   document.querySelector("#journal-year-max").value = "";
+  checkYearRange(document.querySelector("#journal-year-min"), document.querySelector("#journal-year-max"));
   selectedJournalBox.hidden = true;
   journalCatalogCard.hidden = false;
   if (state.catalogQuery) {
@@ -1323,6 +1440,8 @@ function renderJournalSnapshot(snapshot) {
   );
   const origin = snapshot.id ? { kind: "journal", run_id: snapshot.id } : null;
   journalPapers.replaceChildren(...snapshot.papers.map((paper) => paperCard(paper, origin)));
+  const morePapers = collapseList(journalPapers, 5, "papers");
+  if (morePapers) journalPapers.after(morePapers);
   if (!snapshot.papers.length) {
     const failed = snapshot.provider_outcomes?.some((outcome) => ["failed", "rate_limited"].includes(outcome.status));
     journalPapers.append(element("li", "empty-state", failed
@@ -1380,7 +1499,12 @@ async function runJournalSearch(refresh = false) {
   }
 }
 
-journalForm.addEventListener("input", () => { state.journalFormEdited = true; });
+journalForm.addEventListener("input", (event) => {
+  state.journalFormEdited = true;
+  if (event.target.matches("#journal-year-min, #journal-year-max")) {
+    checkYearRange(document.querySelector("#journal-year-min"), document.querySelector("#journal-year-max"));
+  }
+});
 journalForm.addEventListener("submit", (event) => {
   event.preventDefault();
   runJournalSearch();
@@ -1401,6 +1525,7 @@ async function loadJournalHistory(runId, restoring = false) {
     journalTopicsInput.value = snapshot.topics.join(", ");
     document.querySelector("#journal-year-min").value = snapshot.year_min ?? "";
     document.querySelector("#journal-year-max").value = snapshot.year_max ?? "";
+    checkYearRange(document.querySelector("#journal-year-min"), document.querySelector("#journal-year-max"));
     renderJournalSnapshot(snapshot);
     journalStatus.textContent = "Saved journal evidence loaded.";
     if (!restoring) {
@@ -1589,8 +1714,11 @@ exportProjectButton.addEventListener("click", () => {
   if (selectedProjectId()) window.location.href = `/api/v1/projects/${selectedProjectId()}/evidence?format=markdown`;
 });
 
-form.addEventListener("input", () => {
+form.addEventListener("input", (event) => {
   state.paperFormEdited = true;
+  if (event.target === form.elements.year_min || event.target === form.elements.year_max) {
+    checkYearRange(form.elements.year_min, form.elements.year_max);
+  }
   updateWatchButton();
 });
 for (const mode of form.elements.mode) mode.addEventListener("change", updatePaperScope);

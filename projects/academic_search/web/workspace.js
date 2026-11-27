@@ -863,6 +863,7 @@
     for (const [part, error] of Object.entries(data.errors)) {
       trends.append(status(`${part === "latest" ? "Recent papers" : `${part} period`} · ${error.message}`));
     }
+    const trendList = element("div", "work-stack");
     for (const trend of data.trends) {
       const movement = `${trend.change_pp > 0 ? "+" : ""}${trend.change_pp} pp`;
       const card = recordCard(trend.name,
@@ -885,8 +886,11 @@
       card.append(row(open, button("Start brief from this trend", () => startBrief(ctx.id, {
         starting_point: `${trend.name} · OpenAlex trend checked ${dateOf(data.retrieved_at)}`,
       }))), samples);
-      trends.append(card);
+      trendList.append(card);
     }
+    trends.append(trendList);
+    const moreTrends = collapseList(trendList, 5, "subtopics");
+    if (moreTrends) trends.append(moreTrends);
     if (!data.trends.length) trends.append(note("No comparable subtopics were found for both years."));
     const recent = section("Recent papers", "Sorted by publication date using OpenAlex records.");
     recent.append(discoveryPapers(snapshot, "discovery"));
@@ -903,7 +907,11 @@
       if (dateLabel) item.querySelector("article").prepend(pill(dateLabel));
       list.append(item);
     }
-    return list;
+    const more = collapseList(list, 5, "papers");
+    if (!more) return list;
+    const wrapper = element("div");
+    wrapper.append(list, more);
+    return wrapper;
   }
 
   function renderReading(ctx, root, records) {
@@ -1891,7 +1899,9 @@
       }
       editionControl.replaceChildren(...dates);
       editionControl.value = selectedDay;
-      check.hidden = Boolean(selectedDay && selectedDay !== data.today);
+      // A full edition with no failed source to retry has nothing left to fetch today.
+      check.hidden = Boolean(selectedDay && selectedDay !== data.today)
+        || Boolean(edition?.checked_at && !edition.can_retry && !edition.checking && !loading);
       check.disabled = loading || Boolean(edition?.checking) || data.today < s.start_on || Boolean(edition && !edition.can_retry);
       check.textContent = edition?.checked_at
         ? (edition.status === "partial" ? "Retry today’s check" : "Find more for today") : "Get today’s papers";

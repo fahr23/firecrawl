@@ -1,4 +1,12 @@
-.workspace-tabs { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
+/* One row of tabs that scrolls sideways when the screen is too narrow, with faded edges as a hint. */
+.workspace-tabs { flex-wrap: nowrap; column-gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.workspace-tabs::-webkit-scrollbar { display: none; }
+.workspace-tabs button { flex: none; white-space: nowrap; }
+.workspace-tabs.more-right { mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.workspace-tabs.more-left { mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.workspace-tabs.more-left.more-right {
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
 .publishing-view { margin-top: 18px; min-width: 0; }
 .work-intro {
   margin-bottom: 16px;
@@ -92,9 +100,9 @@
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.work-details > summary { padding: 3px; color: var(--accent-dark); font-size: 0.88rem; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
+.work-details > summary { padding: 5px 3px; color: var(--accent-dark); font-size: 0.88rem; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 .work-details[open] > :not(summary) { margin-top: 12px; }
-.work-link { color: var(--accent-dark); font-size: 0.83rem; font-weight: 700; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.work-link { display: inline-block; min-height: 24px; padding-block: 3px; color: var(--accent-dark); font-size: 0.83rem; font-weight: 700; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .work-checklist { margin: 0; padding-left: 20px; }
 .work-checklist li { margin-block: 6px; font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; }
 .claim-fields {

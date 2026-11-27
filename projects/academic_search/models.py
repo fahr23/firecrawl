@@ -177,6 +177,13 @@ class Article:
         """Return independent provider snapshots retained across deduplication."""
         return deepcopy(self._provider_records)
 
+    @property
+    def provider_sources(self) -> List[str]:
+        """Return each provider that returned this paper, in the order seen."""
+        return list(dict.fromkeys(
+            record["source"] for record in self._provider_records if record.get("source")
+        )) or ([self.source] if self.source else [])
+
     def add_provider_record(self, article: "Article") -> None:
         """Retain a duplicate provider observation without replacing source fields."""
         self._provider_records.extend(article.provider_records)
@@ -328,6 +335,7 @@ class SearchResult:
     limit: Optional[int] = None
     deduplication_version: str = "doi-or-title-author-year-v2"
     ordering_version: str = "provider-rank-interleave-v1"
+    ranking: Optional[Dict[str, Any]] = None
     raw_article_count: int = 0
     deduplicated_article_count: int = 0
     derived_outputs: List[Dict[str, Any]] = field(default_factory=list)
@@ -384,6 +392,7 @@ class SearchResult:
             "pagination": {"per_provider_limit": self.limit},
             "deduplication_version": self.deduplication_version,
             "ordering_version": self.ordering_version,
+            **({"ranking": self.ranking} if self.ranking else {}),
         }
     
     def filter_by_year(self, min_year: int, max_year: Optional[int] = None) -> "SearchResult":

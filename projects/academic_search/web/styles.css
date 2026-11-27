@@ -397,9 +397,9 @@ h1 {
   padding: 3px 6px;
   border: 1px solid currentColor;
   border-radius: 999px;
+  color: var(--accent-dark);
   font-size: 0.68rem;
   font-weight: 750;
-  opacity: 0.78;
 }
 
 .selected-journal {
@@ -597,7 +597,7 @@ button:hover {
 }
 
 button:disabled {
-  cursor: wait;
+  cursor: not-allowed;
   opacity: 0.65;
 }
 
@@ -651,6 +651,21 @@ button:disabled {
 .paper-scope input { width: 14px; height: 14px; min-height: 0; margin: 0; accent-color: var(--accent); }
 .paper-scope .source-note { margin: 0; }
 .library-paper-tag { display: table; margin-top: 6px; color: var(--muted); font-size: 0.77rem; }
+.retraction-badge {
+  display: table;
+  margin-bottom: 6px;
+  padding: 2px 9px;
+  border: 1px solid #d99a8f;
+  border-radius: 999px;
+  color: #8a2316;
+  background: #fbe9e6;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.paper.retracted h3 { text-decoration: line-through; text-decoration-color: #c9786b; text-decoration-thickness: 1px; }
+.author-toggle { font-size: inherit; white-space: nowrap; }
 
 .source-picker-head {
   display: flex;
@@ -673,7 +688,9 @@ button:disabled {
 }
 
 button.link-button {
-  min-height: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   padding: 0;
   border: 0;
   color: var(--accent-dark);
@@ -803,6 +820,14 @@ button.link-button:hover { background: none; color: var(--accent); }
 }
 
 .api-link { display: inline-block; margin: 14px 2px 0; font-size: 0.78rem; }
+.api-link, .paper-link { min-height: 24px; padding-block: 3px; }
+.paper-link { display: inline-block; }
+.show-more { justify-self: start; width: auto; margin-top: 12px; }
+@media (pointer: coarse) {
+  /* Touch screens need larger targets than a mouse pointer. */
+  button.link-button, .paper-link, .api-link, .work-link { min-height: 40px; }
+  .paper-link, .api-link, .work-link { display: inline-flex; align-items: center; }
+}
 
 .results {
   display: grid;

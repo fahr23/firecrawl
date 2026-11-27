@@ -273,7 +273,6 @@
         paper.followed_unread ? "New to your feed" : "",
         paper.work_type?.replaceAll("-", " "),
         paper.primary_topic,
-        paper.is_retracted ? "Retraction flagged by the source" : "",
       ].filter(Boolean).map((text) => element("span", "work-pill", text)));
       if (labels.childElementCount) card.querySelector("article").append(labels);
       list.append(card);

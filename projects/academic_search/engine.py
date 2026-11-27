@@ -14,6 +14,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from .base import BaseSearcher, BaseAbstractEnricher, BaseAnalyzer, BaseExporter
 from .models import Article, ProviderOutcome, SearchResult
 from .config import Config
+
+# Reciprocal rank fusion constant from Cormack, Clarke & Büttcher (SIGIR 2009).
+RRF_K = 60
+RRF_ORDERING_VERSION = "reciprocal-rank-fusion-k60-tiered-v1"
 from .providers import (
     ScienceDirectSearcher, ScopusSearcher, OpenAlexSearcher, SemanticScholarSearcher, ArXivSearcher,
     GoogleScholarSearcher, ClarivateSearcher, FirecrawlResearchSearcher,
@@ -140,7 +144,8 @@ class AcademicSearchEngine:
                use_all_sources: bool = False,
                year_min: Optional[int] = None,
                year_max: Optional[int] = None,
-               providers: Optional[List[str]] = None, *, prefer_recent: bool = False) -> SearchResult:
+               providers: Optional[List[str]] = None, *, prefer_recent: bool = False,
+               rank_window: Optional[int] = None) -> SearchResult:
         """
         Search for academic papers.
         
@@ -153,6 +158,7 @@ class AcademicSearchEngine:
             year_max: Maximum publication year (optional).
             providers: List of specific provider names to use (case-insensitive).
                        If None, uses all configured providers.
+            rank_window: Page size used to keep fused ranking stable across pages.
         
         Returns:
             SearchResult containing found articles.
@@ -194,7 +200,8 @@ class AcademicSearchEngine:
             # The prompt says "if not given do it all if given use them". 
             # So if providers are given, we iterate them all (implied 'all' behavior for the subset).
             return self._search_all_sources(
-                query, max_results, year_min, year_max, active_searchers, requested_names, prefer_recent
+                query, max_results, year_min, year_max, active_searchers, requested_names, prefer_recent,
+                rank_window,
             )
         else:
             return self._search_primary_source(
@@ -246,8 +253,9 @@ class AcademicSearchEngine:
     
     def _search_all_sources(self, query: str, max_results: int, year_min: Optional[int] = None,
                             year_max: Optional[int] = None, searchers: List[BaseSearcher] = None,
-                            requested_names: Optional[List[str]] = None, prefer_recent: bool = False) -> SearchResult:
-        """Search all sources in parallel and merge results by provider rank."""
+                            requested_names: Optional[List[str]] = None, prefer_recent: bool = False,
+                            rank_window: Optional[int] = None) -> SearchResult:
+        """Search all sources in parallel and fuse their rankings (see ``_fuse_rankings``)."""
         searchers = searchers or self._searchers
         start_time = time.time()
         total = 0
@@ -285,22 +293,7 @@ class AcademicSearchEngine:
                 sources.append(searcher.source_name)
                 ranked_lists.append(result.articles)
 
-        # Interleave by each provider's own relevance rank so no single source
-        # crowds out the others; duplicates merge into the first-seen record.
-        all_articles = []
-        seen_keys: Dict[str, Article] = {}
-        for rank in range(max((len(items) for items in ranked_lists), default=0)):
-            for items in ranked_lists:
-                if rank >= len(items):
-                    continue
-                article = items[rank]
-                key = self._deduplication_key(article)
-                if key in seen_keys:
-                    seen_keys[key].add_provider_record(article)
-                    continue
-                seen_keys[key] = article
-                all_articles.append(article)
-
+        all_articles = self._fuse_rankings(ranked_lists, rank_window)
         deduplicated_article_count = len(all_articles)
         all_articles = all_articles[:max_results]
 
@@ -318,7 +311,50 @@ class AcademicSearchEngine:
             raw_article_count=raw_article_count,
             deduplicated_article_count=deduplicated_article_count,
             provider_articles=[article for articles in ranked_lists for article in articles],
+            ordering_version=RRF_ORDERING_VERSION,
+            ranking={"method": "reciprocal-rank-fusion", "k": RRF_K, "tier_size": rank_window},
         )
+
+    def _fuse_rankings(self, ranked_lists: List[List[Article]], rank_window: Optional[int]) -> List[Article]:
+        """Merge provider rankings with tiered reciprocal rank fusion.
+
+        A paper scores ``sum(1 / (k + rank))`` over the providers that returned it,
+        so agreement between sources lifts it above a paper only one source found.
+        Duplicates merge into the first record seen in provider-rank order.
+
+        With ``rank_window`` (the page size), papers are grouped into tiers by their
+        best provider rank (``rank // rank_window``) and only ranks inside a paper's
+        tier add to its score. Every tier that can reach a page is then fully known
+        from the candidates fetched for that page, so a page keeps its order when a
+        later page fetches deeper provider ranks.
+        """
+        records: Dict[str, Article] = {}
+        ranks: Dict[str, Dict[int, int]] = {}
+        order: List[str] = []
+        for rank in range(max((len(items) for items in ranked_lists), default=0)):
+            for provider_index, items in enumerate(ranked_lists):
+                if rank >= len(items):
+                    continue
+                article = items[rank]
+                key = self._deduplication_key(article)
+                if key in records:
+                    records[key].add_provider_record(article)
+                    ranks[key].setdefault(provider_index, rank)
+                    continue
+                records[key] = article
+                ranks[key] = {provider_index: rank}
+                order.append(key)
+
+        def sort_key(key: str):
+            best = min(ranks[key].values())
+            tier = best // rank_window if rank_window else 0
+            ceiling = (tier + 1) * rank_window if rank_window else None
+            score = sum(1 / (RRF_K + rank + 1) for rank in ranks[key].values()
+                        if ceiling is None or rank < ceiling)
+            return tier, -score
+
+        # sorted() is stable, so equal scores keep provider-rank order.
+        return [records[key] for key in sorted(order, key=sort_key)]
 
     @staticmethod
     def _fetch_source(searcher, query, max_results, year_min, year_max, prefer_recent=False):

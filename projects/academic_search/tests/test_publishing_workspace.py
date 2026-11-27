@@ -91,12 +91,16 @@ def test_discovery_uses_equal_windows_and_saves_paper_with_source(monkeypatch):
     assert entry["data"]["trends"][0]["change_pp"] == 10
     assert [period["total"] for period in entry["data"]["periods"]] == [100, 200]
     assert all("primary_topic.field.id:1702" in request["filter"] for request in requests)
+    # Keywords must match titles or abstracts, not any mention in a paper's full text.
+    assert all(request["filter"].startswith("title_and_abstract.search:energy demand,") for request in requests)
+    assert not any("search" in request for request in requests)
     assert requests[-1]["sort"] == "publication_date:desc"
     assert "preprint" in requests[-1]["filter"] and "preprint" not in requests[0]["filter"]
     assert entry["data"]["papers"][0]["work_type"] == "preprint"
     assert client.post(workspace(pid, f"discover/{entry['id']}/topics/T99999")).status_code == 404
     sample = client.post(workspace(pid, f"discover/{entry['id']}/topics/T10001")).json()
     assert "primary_topic.id:T10001" in sample["data"]["filters"]
+    assert "title_and_abstract.search:energy demand" in requests[-1]["filter"] and "search" not in requests[-1]
 
     selection = {"kind": "discovery", "run_id": entry["id"], "paper_url": work["id"]}
     assert client.post(workspace(other, "reading/from-source"), json=selection).status_code == 404
@@ -229,3 +233,17 @@ def test_dossier_requires_dated_evidence_and_preserves_target_context():
     assert rule["data"]["status"] == "reviewed" and rule["display_status"] == "in_review"
     assert save(client, pid, "dossier-profile", {**target, "period": "2027 October"}, profile).status_code == 200
     assert "Table 1, item A" not in client.get(workspace(pid, "dossier/export")).text
+
+
+def test_discovery_keywords_cannot_break_the_openalex_filter_and_old_snapshots_keep_their_search():
+    from academic_search import discovery
+
+    assert discovery._text_filter("carbon, mitigation | policy") == "title_and_abstract.search:carbon mitigation policy"
+    assert discovery._text_filter("  ") == ""
+
+    searcher = OpenAlexSearcher(Config())
+    searcher._make_request = Mock(return_value={"results": []})
+    legacy = {"query": "energy demand", "filters": {"trends": "is_retracted:false,type:article|review"},
+              "periods": [{"from": "2024-01-01", "to": "2024-12-31"}, {"from": "2025-01-01", "to": "2025-12-31"}]}
+    discovery.representative_papers(searcher, legacy, "T1", lambda article: None)
+    assert searcher._make_request.call_args.args[1]["search"] == "energy demand"
