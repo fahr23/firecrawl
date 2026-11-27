@@ -736,7 +736,12 @@ function paperCard(paper, origin) {
     ? `Returned by ${sources.length} sources: ${sources.join(", ")}. Papers found by several sources rank higher. `
     : `Paper record from ${sources[0]}. `)
     + "The category is derived from keyword rules, not supplied by the provider.";
-  const title = element("h3", "", paper.title || "Untitled paper");
+  const title = element("h3");
+  const titleButton = element("button", "title-button", paper.title || "Untitled paper");
+  titleButton.type = "button";
+  titleButton.title = "Quick preview";
+  titleButton.addEventListener("click", () => window.openPaperPreview?.(item, titleButton));
+  title.append(titleButton);
   const metaParts = [paper.journal, paper.publication_date || paper.year, paper.doi ? `DOI ${paper.doi}` : null].filter(Boolean);
   const authors = authorList(paper.authors);
   const meta = element("p", "meta");
@@ -781,7 +786,11 @@ function paperCard(paper, origin) {
   link.rel = "noopener noreferrer";
   link.setAttribute("aria-label", `Open ${paper.title || "paper"} in a new tab`);
   const actions = element("div", "paper-actions");
-  actions.append(link);
+  const preview = element("button", "secondary preview-button", "Quick preview");
+  preview.type = "button";
+  preview.setAttribute("aria-label", `Quick preview of ${paper.title || "paper"}`);
+  preview.addEventListener("click", () => window.openPaperPreview?.(item, preview));
+  actions.append(preview, link);
   const doi = paperKey(paper);
   if (paper.doi && /^10\.\d{4,9}\/\S+$/.test(doi) && !/^https?:\/\/(?:dx\.)?doi\.org\//i.test(paper.url)) {
     const alternate = element("a", "paper-link", "DOI ↗");
@@ -806,6 +815,8 @@ function paperCard(paper, origin) {
     }
   }
   item.append(content, actions);
+  item.paperData = paper;
+  item.paperOrigin = origin;
   return item;
 }
 

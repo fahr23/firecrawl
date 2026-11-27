@@ -5,11 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Search and browse linked academic literature by category.">
     <title>Academic Search</title>
-    <link rel="stylesheet" href="/assets/styles.css?v=2.2.1">
-    <link rel="stylesheet" href="/assets/workspace.css?v=2.2.1">
-    <script src="/assets/app.js?v=2.2.1" defer></script>
-    <script src="/assets/journal-favorites.js?v=2.2.1" defer></script>
-    <script src="/assets/workspace.js?v=2.2.1" defer></script>
+    <link rel="stylesheet" href="/assets/styles.css?v=2.3.2">
+    <link rel="stylesheet" href="/assets/workspace.css?v=2.3.2">
+    <script src="/assets/app.js?v=2.3.2" defer></script>
+    <script src="/assets/journal-favorites.js?v=2.3.2" defer></script>
+    <script src="/assets/workspace.js?v=2.3.2" defer></script>
+    <script src="/assets/paper-preview.js?v=2.3.2" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#workspace">Skip to workspace</a>
@@ -325,6 +326,20 @@
         <div id="dossier-view" class="publishing-view" role="tabpanel" aria-labelledby="dossier-tab" tabindex="0" hidden></div>
       </main>
     </div>
+
+    <dialog id="paper-preview" class="paper-preview" aria-labelledby="preview-title">
+      <div class="preview-bar">
+        <p id="preview-position" class="preview-position" aria-live="polite"></p>
+        <div class="preview-nav">
+          <button id="preview-prev" type="button" class="secondary" aria-label="Previous paper" aria-keyshortcuts="ArrowLeft">‹ Previous</button>
+          <button id="preview-next" type="button" class="secondary" aria-label="Next paper" aria-keyshortcuts="ArrowRight">Next ›</button>
+          <button id="preview-close" type="button" class="secondary" aria-label="Close preview">Close</button>
+        </div>
+      </div>
+      <div id="preview-body" class="preview-body" role="region" aria-label="Paper preview" tabindex="0"></div>
+      <div id="preview-actions" class="preview-actions"></div>
+      <p class="preview-keys" aria-hidden="true"><kbd>←</kbd> <kbd>→</kbd> move · <kbd>O</kbd> open · <kbd>R</kbd> mark read · <kbd>Esc</kbd> close</p>
+    </dialog>
 
     <dialog id="project-dialog" aria-labelledby="project-dialog-title">
       <form id="project-form" method="dialog">

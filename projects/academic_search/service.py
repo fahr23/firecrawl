@@ -34,6 +34,7 @@ from .journal_analysis import (
 from .journal_catalog import CATALOG_PROVIDERS, JournalCatalogService
 from .journal_favorites import journal_favorites_router, scheduler as journal_favorites_scheduler
 from .models import Article, ProviderOutcome, SearchResult
+from .paper_preview import AbstractLookup, build_preview
 from .project_store import DuplicateProjectName, ProjectStore
 from .providers import OpenAlexSearcher
 from .publishing_api import router_for_publishing
@@ -181,6 +182,13 @@ class JournalSearchRequest(BaseModel):
     year_max: Optional[int] = Field(default=None, ge=1800, le=2200)
     limit: int = Field(default=20, ge=1, le=50)
     refresh: bool = False
+
+
+class PaperPreviewRequest(BaseModel):
+    title: str = Field(default="", max_length=1000)
+    abstract: Optional[str] = Field(default=None, max_length=30000)
+    doi: Optional[str] = Field(default=None, max_length=300)
+    query: str = Field(default="", max_length=500)
 
 
 class ManuscriptFitRequest(BaseModel):
@@ -425,6 +433,11 @@ def get_search_engine() -> AcademicSearchEngine:
 @lru_cache(maxsize=1)
 def get_journal_searcher() -> OpenAlexSearcher:
     return OpenAlexSearcher(Config())
+
+
+@lru_cache(maxsize=1)
+def get_abstract_lookup() -> AbstractLookup:
+    return AbstractLookup(Config())
 
 
 @lru_cache(maxsize=1)
@@ -1067,6 +1080,13 @@ def create_app(project_store: Optional[ProjectStore] = None) -> FastAPI:
             journal_search_id,
             {"title": title, "abstract": abstract, "keywords": keywords},
             report,
+        )
+
+    @app.post("/api/v1/papers/preview")
+    async def preview_paper(request: PaperPreviewRequest, lookup: AbstractLookup = Depends(get_abstract_lookup)):
+        """Abstract key points for a quick read-or-skip decision; every point is quoted from the abstract."""
+        return await run_in_threadpool(
+            build_preview, request.title, request.abstract, request.doi, request.query, lookup,
         )
 
     @app.get("/api/v1/library/status")
