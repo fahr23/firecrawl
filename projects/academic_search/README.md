@@ -26,6 +26,9 @@ docker compose up -d academic-search-api
 ```
 
 Create or switch between saved research projects from the **Topics** sidebar.
+Open **Workflow guide** below the navigation for steps and shortcuts for the
+current view. On desktop, hover over a tab or key control to see its tooltip.
+Keyboard focus opens the same tips. Press Escape to dismiss a tip.
 Each topic reopens its latest saved paper search, journal snapshot, and any fit
 report for that snapshot. Open older runs from **Saved searches** or **Saved journal
 snapshots**. Use **Temporary search** for paper searches outside a saved topic.
@@ -110,6 +113,38 @@ Trend suggestions use OpenAlex to compare a subtopic’s share of matching artic
 and reviews across two complete 30-day publication windows. The app shows the
 dates and counts, flags limited samples, and reports source failures. The comparison
 describes the indexed sample.
+
+### Read the Daily Newspaper
+
+Open **Daily newspaper** beside **Daily reading**, or use the shortcut in
+**Today**, for recently published journal articles and reviews from OpenAlex.
+The edition has an overview across disciplines and a section
+for every saved research topic. Use **Your interests** to follow publications
+in other subjects without creating a research project. The search uses topic
+names and interest keywords, and covers the most recent 30 calendar days.
+Each entry links to the publication and shows the journal, authors, date, DOI,
+and a source abstract excerpt when available.
+When a longer topic has no recent matches, the newspaper can show clearly
+labeled related coverage from a shorter search.
+
+The local server prepares a new edition each day at 07:00 Europe/Istanbul
+while it is running, or later that day if it resumes after 07:00. Opening the
+newspaper can build the current edition on demand. **Refresh publications**
+rechecks today's edition. Choose a previous date in the **Edition** menu to
+read a saved publication issue. A source outage is shown separately from a
+search with no recent matches.
+
+Use **Find publications in saved editions** to browse the newest papers from
+all saved issues without typing a query. Search by title, author, journal,
+DOI, or keywords, and narrow results to a topic or interest. Each result keeps
+its edition and can be saved to a brief.
+
+Choose **Save to brief** on a publication to start a research brief or attach
+it to one already saved under any topic. The brief keeps the journal,
+publication date, DOI, edition, source link, and your note on why it matters.
+In **Discover → Research briefs**, search across the current topic or all
+topics. Use **Group by** to organize matches by research topic, review status,
+or a custom group you set on the brief.
 
 ### Deadlines and promotion evidence
 

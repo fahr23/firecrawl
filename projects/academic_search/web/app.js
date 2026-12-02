@@ -498,9 +498,17 @@ for (const [index, tab] of workspaceTabs.entries()) {
     const direction = event.key === "ArrowLeft" ? -1 : 1;
     const next = event.key === "Home" ? 0 : event.key === "End" ? last
       : (index + direction + workspaceTabs.length) % workspaceTabs.length;
-    selectView(workspaceTabs[next], true);
+    const target = workspaceTabs[next];
+    for (const item of workspaceTabs) item.tabIndex = item === target ? 0 : -1;
+    revealTab(target);
+    target.focus({ preventScroll: true });
   });
 }
+
+workspaceTabBar.addEventListener("focusout", (event) => {
+  if (workspaceTabBar.contains(event.relatedTarget)) return;
+  for (const tab of workspaceTabs) tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+});
 
 function renderActiveTopic() {
   const project = state.projects.get(selectedProjectId());
@@ -789,6 +797,7 @@ function paperCard(paper, origin) {
   const preview = element("button", "secondary preview-button", "Quick preview");
   preview.type = "button";
   preview.setAttribute("aria-label", `Quick preview of ${paper.title || "paper"}`);
+  window.flowTip?.(preview, "paper-preview");
   preview.addEventListener("click", () => window.openPaperPreview?.(item, preview));
   actions.append(preview, link);
   const doi = paperKey(paper);
@@ -805,11 +814,13 @@ function paperCard(paper, origin) {
   if (origin && typeof window.shortlistWorkspacePaper === "function") {
     const button = element("button", "secondary save-paper", "Save to shortlist");
     button.type = "button";
+    window.flowTip?.(button, "shortlist-paper");
     button.addEventListener("click", () => window.shortlistWorkspacePaper(origin, paper, button));
     actions.append(button);
     if (typeof window.startWorkspaceBrief === "function") {
       const develop = element("button", "link-button", "Start research brief");
       develop.type = "button";
+      window.flowTip?.(develop, "start-brief");
       develop.addEventListener("click", () => window.startWorkspaceBrief(origin, paper, develop));
       actions.append(develop);
     }

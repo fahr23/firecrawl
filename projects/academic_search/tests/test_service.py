@@ -256,12 +256,17 @@ def test_ui_and_assets_are_served():
 
     page = client.get("/ui")
     script = client.get("/assets/app.js")
+    help_script = client.get("/assets/workflow-help.js")
+    help_styles = client.get("/assets/workflow-help.css")
 
     assert page.status_code == 200
     assert 'aria-label="Research topics"' in page.text
     assert 'id="topic-filter"' in page.text
     assert 'aria-controls="papers-view"' in page.text
     assert 'aria-controls="journals-view"' in page.text
+    assert '<summary>Workflow guide</summary>' in page.text
+    assert '/assets/workflow-help.js' in page.text and help_script.status_code == 200
+    assert '/assets/workflow-help.css' in page.text and help_styles.status_code == 200
     assert "Read a local research document" not in page.text
     assert 'id="providers"' in page.text
     assert 'id="sources-unavailable"' in page.text

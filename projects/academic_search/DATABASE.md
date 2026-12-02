@@ -51,6 +51,8 @@ curl --get http://localhost:8010/api/v1/search \
 | `daily_reading_schedules` | One configurable reading schedule per topic, with the source list, keywords, local time zone, start date, and daily paper count. |
 | `daily_reading_editions` | One edition per topic and its local calendar date. Records the settings used for the edition, provider coverage, trend windows, check time, and retry state. |
 | `daily_reading_papers` | Ranked paper snapshots retained by edition, with a unique work ID across all daily editions. Read markers come from the shared `paper_reading` table. |
+| `newspaper_interests` and `newspaper_publication_editions` | Additional interests and dated snapshots of OpenAlex journal publications across disciplines, study topics, and interests. |
+| `newspaper_publication_sources` | Publication records retained by edition, section, and URL so a brief can link to the displayed source after the newspaper refreshes. |
 | `manuscript_autosaves` | Latest recoverable edit for each manuscript, with its base revision and an optimistic write version. Saving a named manuscript version clears the recovery copy. |
 | `special_issue_calls`, `special_issue_queries` | Official call snapshots and short-lived records of listing coverage by query. Dates, evidence, and last successful verification remain in the local catalog. |
 | `special_issue_targets`, `special_issue_attempts`, `special_issue_alerts` | Links to saved submission opportunities, background check attempts, and changes to tracked publisher deadlines or status. |

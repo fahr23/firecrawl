@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 from .daily_store import DailyReadingStore
 from .journal_favorites_store import JournalFavoritesStore
 from .literature_store import LiteratureStore
+from .newspaper import NewspaperStore
 from .publishing_store import PublishingStore
 from .workflow_store import WorkflowStore
 
@@ -133,6 +134,7 @@ class ProjectStore:
         self.literature.import_project_history()
         self.workflow = WorkflowStore(self)
         self.daily = DailyReadingStore(self._connection, self._lock)
+        self.newspaper = NewspaperStore(self._connection, self._lock)
         self.publishing = PublishingStore(self._connection, self._lock)
         self.journal_favorites = JournalFavoritesStore(self._connection, self._lock)
 

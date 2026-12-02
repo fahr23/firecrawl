@@ -6,11 +6,15 @@
     <meta name="description" content="Search and browse linked academic literature by category.">
     <title>Academic Search</title>
     <link rel="stylesheet" href="/assets/styles.css?v=2.3.2">
-    <link rel="stylesheet" href="/assets/workspace.css?v=2.3.2">
-    <script src="/assets/app.js?v=2.3.2" defer></script>
+    <link rel="stylesheet" href="/assets/workspace.css?v=2.3.4">
+    <link rel="stylesheet" href="/assets/newspaper.css?v=4">
+    <link rel="stylesheet" href="/assets/workflow-help.css?v=1">
+    <script src="/assets/workflow-help.js?v=2" defer></script>
+    <script src="/assets/app.js?v=2.3.4" defer></script>
     <script src="/assets/journal-favorites.js?v=2.3.2" defer></script>
-    <script src="/assets/workspace.js?v=2.3.2" defer></script>
+    <script src="/assets/workspace.js?v=2.3.7" defer></script>
     <script src="/assets/paper-preview.js?v=2.3.2" defer></script>
+    <script src="/assets/newspaper.js?v=7" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#workspace">Skip to workspace</a>
@@ -28,7 +32,7 @@
           <h2 id="topic-list-title">Topics</h2>
           <button id="topic-toggle" class="secondary" type="button"
             aria-label="Topics" aria-expanded="true" aria-controls="topic-menu">Topics</button>
-          <button id="new-project" type="button" aria-label="New topic">+ New</button>
+          <button id="new-project" type="button" aria-label="New topic" data-flow-tip="new-topic">+ New</button>
         </div>
 
         <div id="topic-menu">
@@ -56,20 +60,25 @@
             </div>
             <div id="workspace-actions" class="workspace-actions" hidden>
               <button id="edit-project" type="button" class="secondary">Edit topic</button>
-              <button id="export-project" type="button" class="secondary">Export evidence</button>
+              <button id="export-project" type="button" class="secondary" data-flow-tip="export-project">Export evidence</button>
             </div>
           </div>
           <div class="workspace-tabs" role="tablist" aria-label="Workspace view">
             <button id="papers-tab" type="button" role="tab" aria-selected="true" aria-controls="papers-view">Papers</button>
             <button id="today-tab" type="button" role="tab" aria-selected="false" aria-controls="today-view" tabindex="-1">Today</button>
+            <button id="daily-tab" type="button" role="tab" aria-selected="false" aria-controls="daily-view" tabindex="-1">Daily reading</button>
+            <button id="newspaper-tab" type="button" role="tab" aria-selected="false" aria-controls="newspaper-view" tabindex="-1">Daily newspaper</button>
             <button id="discover-tab" type="button" role="tab" aria-selected="false" aria-controls="discover-view" tabindex="-1">Discover</button>
             <button id="inbox-tab" type="button" role="tab" aria-selected="false" aria-controls="inbox-view" tabindex="-1">Inbox <span id="inbox-count" class="unread-badge" hidden></span></button>
-            <button id="daily-tab" type="button" role="tab" aria-selected="false" aria-controls="daily-view" tabindex="-1">Daily reading</button>
             <button id="journals-tab" type="button" role="tab" aria-label="Journals &amp; manuscript fit" aria-selected="false" aria-controls="journals-view" tabindex="-1">Journals</button>
             <button id="submissions-tab" type="button" role="tab" aria-selected="false" aria-controls="submissions-view" tabindex="-1">Submissions</button>
             <button id="manuscript-tab" type="button" role="tab" aria-selected="false" aria-controls="manuscript-view" tabindex="-1">Manuscript</button>
             <button id="dossier-tab" type="button" role="tab" aria-selected="false" aria-controls="dossier-view" tabindex="-1">Dossier</button>
           </div>
+          <details id="workflow-guide" class="workflow-guide" hidden>
+            <summary>Workflow guide</summary>
+            <div id="workflow-guide-content"></div>
+          </details>
         </header>
 
         <div id="papers-view" role="tabpanel" aria-labelledby="papers-tab" tabindex="0">
@@ -92,6 +101,7 @@
                   minlength="2"
                   maxlength="300"
                   placeholder="Search by topic, method, or keywords"
+                  data-flow-tip="paper-query"
                   autocomplete="off"
                   required
                 >
@@ -101,8 +111,8 @@
               <fieldset class="paper-scope">
                 <legend class="sr-only">Search scope</legend>
                 <div class="paper-scope-options">
-                  <label><input type="radio" name="mode" value="online" checked> Live + saved</label>
-                  <label><input type="radio" name="mode" value="local"> Saved only</label>
+                  <label data-flow-tip="live-search"><input type="radio" name="mode" value="online" checked> Live + saved</label>
+                  <label data-flow-tip="saved-search"><input type="radio" name="mode" value="local"> Saved only</label>
                 </div>
                 <p id="library-count" class="source-note" aria-live="polite"></p>
               </fieldset>
@@ -145,7 +155,7 @@
                 </label>
               </div>
               <div class="work-actions search-watch-actions">
-                <button id="watch-search" type="button" class="secondary" hidden>Watch this search</button>
+                <button id="watch-search" type="button" class="secondary" data-flow-tip="watch-search" hidden>Watch this search</button>
                 <p id="watch-search-status" class="work-status" role="status" hidden></p>
               </div>
             </form>
@@ -285,7 +295,7 @@
                 </label>
               </div>
               <div class="journal-actions">
-                <button type="submit">Search journal</button>
+                <button type="submit" data-flow-tip="journal-search">Search journal</button>
                 <button id="refresh-journal" type="button" class="secondary" disabled>Refresh from source</button>
               </div>
               <p id="journal-status" class="status">Choose a topic to save journal evidence.</p>
@@ -309,7 +319,7 @@
                   <label>Manuscript title <input id="manuscript-title" maxlength="500" placeholder="Your working title"></label>
                   <label>Abstract <textarea id="manuscript-abstract" maxlength="20000" placeholder="Paste the manuscript abstract"></textarea></label>
                   <label>Keywords <input id="manuscript-keywords" maxlength="500" placeholder="forecasting, energy markets, machine learning"></label>
-                  <button type="submit">Check alignment</button>
+                  <button type="submit" data-flow-tip="journal-fit">Check alignment</button>
                 </form>
                 <div id="fit-report" class="fit-report" hidden></div>
               </section>
@@ -319,6 +329,62 @@
         </div>
         <div id="discover-view" class="publishing-view" role="tabpanel" aria-labelledby="discover-tab" tabindex="0" hidden></div>
         <div id="today-view" class="publishing-view" role="tabpanel" aria-labelledby="today-tab" tabindex="0" hidden></div>
+        <div id="newspaper-view" class="newspaper" role="tabpanel" aria-labelledby="newspaper-tab" tabindex="0" hidden>
+          <header class="newspaper-masthead">
+            <time id="newspaper-date"></time>
+            <h1>Daily Newspaper</h1>
+            <p>Recent journal articles and reviews across academia and your research topics</p>
+          </header>
+          <div class="newspaper-toolbar">
+            <label for="newspaper-edition">Edition</label>
+            <select id="newspaper-edition" data-flow-tip="paper-edition"><option value="">Today</option></select>
+            <button id="newspaper-refresh" class="secondary" type="button" data-flow-tip="publication-refresh">Refresh publications</button>
+            <a class="newspaper-manage" href="#newspaper-interests-label">Manage interests</a>
+          </div>
+          <p id="newspaper-status" class="newspaper-status" role="status" hidden></p>
+          <details id="newspaper-archive" class="newspaper-archive">
+            <summary data-flow-tip="publication-archive">Find publications in saved editions</summary>
+            <p>Browse newest first, or search by title, author, journal, DOI, or keyword.</p>
+            <form id="newspaper-archive-form">
+              <label>Search saved publications
+                <input name="q" type="search" maxlength="250" placeholder="e.g. energy forecasting">
+              </label>
+              <label>Section
+                <select name="section_id"><option value="">All sections</option></select>
+              </label>
+              <button type="submit">Search archive</button>
+            </form>
+            <p id="newspaper-archive-status" class="newspaper-status" role="status" tabindex="-1" hidden></p>
+            <div id="newspaper-archive-results" class="newspaper-story-grid"></div>
+            <nav id="newspaper-archive-pages" aria-label="Archive result pages" hidden>
+              <button id="newspaper-archive-prev" class="secondary" type="button">Previous results</button>
+              <button id="newspaper-archive-next" class="secondary" type="button">Next results</button>
+            </nav>
+          </details>
+          <div class="newspaper-layout">
+            <div id="newspaper-stories" class="newspaper-stories" aria-label="Edition publications"></div>
+            <aside class="newspaper-rail" aria-label="Edition navigation and interests">
+              <nav id="newspaper-contents" aria-label="In this edition" hidden>
+                <h2>In this edition</h2>
+                <ul></ul>
+              </nav>
+              <section class="newspaper-interests" aria-labelledby="newspaper-interests-label">
+                <h2 id="newspaper-interests-label">Your interests</h2>
+                <p>Your saved study topics are included automatically. Add another subject to follow its publications.</p>
+                <form id="newspaper-interest-form">
+                  <label for="newspaper-interest">Interest to follow</label>
+                  <input id="newspaper-interest" name="interest" type="text" minlength="2" maxlength="160" required
+                    placeholder="e.g. Climate policy" data-flow-tip="publication-interest">
+                  <button type="submit">Add interest</button>
+                </form>
+                <p id="newspaper-interest-status" role="status" hidden></p>
+                <ul id="newspaper-interests" aria-label="Saved interests"></ul>
+              </section>
+              <p class="newspaper-schedule">Source <a href="https://openalex.org/" target="_blank" rel="noopener noreferrer">OpenAlex</a></p>
+              <p class="newspaper-schedule">New editions daily at 07:00 Istanbul time while the workspace is running.</p>
+            </aside>
+          </div>
+        </div>
         <div id="inbox-view" class="publishing-view" role="tabpanel" aria-labelledby="inbox-tab" tabindex="0" hidden></div>
         <div id="daily-view" class="publishing-view" role="tabpanel" aria-labelledby="daily-tab" tabindex="0" hidden></div>
         <div id="submissions-view" class="publishing-view" role="tabpanel" aria-labelledby="submissions-tab" tabindex="0" hidden></div>
@@ -326,6 +392,30 @@
         <div id="dossier-view" class="publishing-view" role="tabpanel" aria-labelledby="dossier-tab" tabindex="0" hidden></div>
       </main>
     </div>
+
+    <div id="workflow-tooltips"></div>
+    <dialog id="newspaper-brief-dialog" aria-labelledby="newspaper-brief-title" aria-describedby="newspaper-brief-story">
+      <h2 id="newspaper-brief-title">Save to a research brief</h2>
+      <p id="newspaper-brief-story"></p>
+      <form id="newspaper-brief-form">
+        <label for="newspaper-brief-project">Research topic</label>
+        <select id="newspaper-brief-project" name="project" required></select>
+        <label for="newspaper-brief-destination">Brief</label>
+        <select id="newspaper-brief-destination" name="brief"></select>
+        <label id="newspaper-brief-question-field" for="newspaper-brief-question">Research question
+          <textarea id="newspaper-brief-question" name="question" rows="3" minlength="2" maxlength="1000"></textarea>
+        </label>
+        <label for="newspaper-brief-note">Why this publication matters (optional)</label>
+        <textarea id="newspaper-brief-note" name="note" rows="3" maxlength="2000"></textarea>
+        <button type="submit">Save publication</button>
+      </form>
+      <p id="newspaper-brief-status" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="newspaper-brief-close" class="secondary" type="button" autofocus>Cancel</button>
+        <button id="newspaper-brief-new-topic" type="button" hidden>Create a research topic</button>
+        <button id="newspaper-brief-open" type="button" hidden>Open research brief</button>
+      </div>
+    </dialog>
 
     <dialog id="paper-preview" class="paper-preview" aria-labelledby="preview-title">
       <div class="preview-bar">

@@ -24,6 +24,14 @@
 .work-intro h2 { font-size: clamp(1.65rem, 4vw, 2.15rem); }
 .work-section h3 { font-size: clamp(1.25rem, 3vw, 1.52rem); }
 .work-intro p { margin-bottom: 0; }
+.today-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.today-intro button { width: auto; }
 .work-section {
   display: grid;
   gap: 12px;
@@ -102,6 +110,22 @@
 }
 .work-details > summary { padding: 5px 3px; color: var(--accent-dark); font-size: 0.88rem; font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
 .work-details[open] > :not(summary) { margin-top: 12px; }
+.brief-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) repeat(2, minmax(105px, 1fr)) auto;
+  gap: 9px;
+  align-items: end;
+  margin: 14px 0 4px;
+}
+.brief-filters button { min-height: 41px; }
+.brief-group h4 { margin: 10px 0 0; }
+.brief-record { scroll-margin-top: 18px; }
+.brief-news + .brief-news { margin-top: 8px; }
+.brief-news label { margin: 8px 0; }
+@media (max-width: 680px) {
+  .brief-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .brief-filters > :first-child, .brief-filters > button { grid-column: 1 / -1; }
+}
 .work-link { display: inline-block; min-height: 24px; padding-block: 3px; color: var(--accent-dark); font-size: 0.83rem; font-weight: 700; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .work-checklist { margin: 0; padding-left: 20px; }
 .work-checklist li { margin-block: 6px; font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; }

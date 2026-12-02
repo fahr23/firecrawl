@@ -33,6 +33,7 @@ from .journal_analysis import (
 )
 from .journal_catalog import CATALOG_PROVIDERS, JournalCatalogService
 from .journal_favorites import journal_favorites_router, scheduler as journal_favorites_scheduler
+from .newspaper import Newspaper, newspaper_router
 from .models import Article, ProviderOutcome, SearchResult
 from .paper_preview import AbstractLookup, build_preview
 from .project_store import DuplicateProjectName, ProjectStore
@@ -646,18 +647,19 @@ async def fetch_literature(
 
 
 def create_app(project_store: Optional[ProjectStore] = None) -> FastAPI:
+    def openalex():
+        return app.dependency_overrides.get(get_journal_searcher, get_journal_searcher)()
+
     @asynccontextmanager
     async def lifespan(app):
         def engine():
             return app.dependency_overrides.get(get_search_engine, get_search_engine)()
 
-        def openalex():
-            return app.dependency_overrides.get(get_journal_searcher, get_journal_searcher)()
-
         store = app.state.project_store
         tasks = [
             asyncio.create_task(watch_scheduler(store, engine, fetch_literature)),
             asyncio.create_task(daily_scheduler(store, engine, openalex, fetch_literature)),
+            asyncio.create_task(app.state.newspaper.scheduler()),
             asyncio.create_task(special_issue_scheduler(store)),
             asyncio.create_task(journal_favorites_scheduler(store, openalex, _serialize_article)),
         ]
@@ -691,12 +693,14 @@ def create_app(project_store: Optional[ProjectStore] = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.state.project_store = project_store or ProjectStore(_project_store_path())
+    app.state.newspaper = Newspaper(app.state.project_store, openalex)
 
     app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
     app.include_router(workspace_router(get_project_store, get_journal_searcher, _serialize_article))
     app.include_router(account_router(get_project_store))
     app.include_router(workflow_router(get_project_store, get_search_engine, _search_filters, fetch_literature))
     app.include_router(daily_router(get_project_store, get_search_engine, get_journal_searcher, _search_filters, fetch_literature))
+    app.include_router(newspaper_router(app.state.newspaper))
     app.include_router(router_for_publishing(get_project_store, get_journal_searcher))
     app.include_router(journal_favorites_router(get_project_store, get_journal_catalog_service, get_journal_searcher,
                                                 _serialize_article))

@@ -45,6 +45,34 @@ class ReadingNotes(WorkspaceModel):
     conflicts: List[str] = Field(default_factory=list, max_length=20)
 
 
+class BriefNews(WorkspaceModel):
+    edition_day: date
+    section: str = Field(min_length=1, max_length=160)
+    url: str = Field(min_length=1, max_length=4000)
+    title: str = Field(min_length=1, max_length=320)
+    publisher: str = Field(min_length=1, max_length=255)
+    published_at: str = Field(min_length=1, max_length=64)
+    doi: Optional[str] = Field(default=None, max_length=1000)
+    work_type: Optional[Literal["article", "review"]] = None
+    date_precision: Optional[Literal["day", "month", "year"]] = None
+    note: str = Field(default="", max_length=2000)
+
+
+class BriefFromNews(WorkspaceModel):
+    day: date
+    section_id: str = Field(min_length=1, max_length=90)
+    url: str = Field(min_length=1, max_length=4000)
+    brief_id: Optional[str] = Field(default=None, min_length=1, max_length=90)
+    question: Optional[str] = Field(default=None, min_length=2, max_length=1000)
+    note: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="after")
+    def choose_destination(self):
+        if bool(self.brief_id) == bool(self.question):
+            raise ValueError("Choose an existing brief or enter a new research question.")
+        return self
+
+
 class ResearchIdea(WorkspaceModel):
     question: str = Field(min_length=2, max_length=1000)
     rationale: str = Field(default="", max_length=3500)
@@ -57,6 +85,8 @@ class ResearchIdea(WorkspaceModel):
     constraints: str = Field(default="", max_length=2000)
     next_step: str = Field(default="", max_length=750)
     starting_point: str = Field(default="", max_length=1000)
+    group: str = Field(default="", max_length=100)
+    news: List[BriefNews] = Field(default_factory=list, max_length=30)
 
 
 class SubmissionOpportunity(WorkspaceModel):

@@ -1,0 +1,49 @@
+.workflow-guide {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.workflow-guide summary {
+  width: fit-content;
+  min-height: 36px;
+  margin-inline: 26px;
+  padding-block: 8px;
+  color: var(--accent-dark);
+  font-size: 0.82rem;
+  font-weight: 720;
+  cursor: pointer;
+}
+
+#workflow-guide-content { padding: 4px 26px 18px; }
+#workflow-guide-content h2 { margin: 0; font-size: 1rem; }
+#workflow-guide-content ol {
+  display: grid;
+  gap: 5px;
+  max-width: 74ch;
+  margin: 9px 0 12px;
+  padding-left: 1.35em;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+#workflow-guide-content button { width: auto; min-height: 35px; padding: 6px 10px; font-size: 0.8rem; }
+
+.workflow-tooltip {
+  position: fixed;
+  z-index: 12;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 9px 12px;
+  color: #fff;
+  background: var(--accent-dark);
+  border: 1px solid var(--accent-dark);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  box-shadow: var(--shadow);
+}
+
+@media (max-width: 760px) {
+  .workflow-guide summary { margin-inline: 16px; min-height: 40px; }
+  #workflow-guide-content { padding-inline: 16px; }
+}

@@ -213,6 +213,7 @@
         submit.disabled = false;
       }
     });
+    return submit;
   }
 
   function optionsFrom(entries, label) {
@@ -431,6 +432,9 @@
   const manuscriptStages = { outline: "Outline", drafting: "Drafting", review: "In review",
     ready: "Ready to submit", submitted: "Submitted", published: "Published" };
   const briefPresets = new Map();
+  const briefTargets = new Map();
+  const briefFilters = new Map();
+  const briefStatuses = { candidate: "Candidate", reviewed: "Reviewed", selected: "Selected" };
   const outlinePresets = new Map();
 
   function browserRead(key) {
@@ -456,6 +460,13 @@
     briefPresets.set(projectId, preset);
     openWorkspace(projectId, "discover-tab");
   }
+
+  window.openWorkspaceBrief = (projectId, briefId) => {
+    briefTargets.set(projectId, briefId);
+    const filters = briefFilters.get(projectId) || {};
+    briefFilters.set(projectId, { ...filters, q: "", scope: "current" });
+    openWorkspace(projectId, "discover-tab");
+  };
 
   window.startWorkspaceBrief = async (origin, paper, action) => {
     const projectId = selectedProjectId();
@@ -676,7 +687,8 @@
         results.append(card);
       }
     }
-    handleSubmit(ctx, form, "Find special issues", () => find(), "");
+    const findCalls = handleSubmit(ctx, form, "Find special issues", () => find(), "");
+    window.flowTip?.(findCalls, "find-calls");
     form.append(row(button("Next 90 days", () => {
       const now = new Date();
       form.elements.deadline_from.value = localReadingDay(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
@@ -754,9 +766,7 @@
   async function loadDiscovery(ctx, panel) {
     const controls = section("Publication trends");
     const project = state.projects.get(ctx.id);
-    const [snapshots, reading, ideas] = await Promise.all([
-      items(ctx, "discovery", 1), items(ctx, "reading", 250), items(ctx, "ideas"),
-    ]);
+    const [snapshots, reading] = await Promise.all([items(ctx, "discovery", 1), items(ctx, "reading", 250)]);
     const snapshot = snapshots[0];
     const query = snapshot?.data.query || project?.research_question || project?.name || "";
     const fieldSelector = field("field", "OpenAlex field", { choices: [["", "All OpenAlex fields"]] });
@@ -826,9 +836,111 @@
     addBrief.open = Boolean(preset);
     ideaSection.append(row(suggestions), refreshIdeas, addBrief);
     if (preset) requestAnimationFrame(() => addBrief.querySelector("textarea")?.focus());
-    for (const entry of ideas) {
-      ideaSection.append(details(`${entry.data.question} · ${entry.data.status}`, ideaEditor(ctx, reading, entry.data, entry)));
+    await briefLibrary(ctx, ideaSection, reading);
+  }
+
+  async function briefLibrary(ctx, root, reading) {
+    const filters = briefFilters.get(ctx.id) || { q: "", scope: "current", group: "" };
+    const controls = element("form", "brief-filters");
+    const search = field("q", "Search research briefs", {
+      type: "search", value: filters.q, maxLength: 250, placeholder: "Question, group, or publication",
+    });
+    const scope = field("scope", "Topics", {
+      choices: [["current", "Current topic"], ["all", "All topics"]], value: filters.scope,
+    });
+    const grouping = field("group", "Group by", {
+      choices: [["", "None"], ["group", "Custom group"], ["topic", "Research topic"], ["status", "Review status"]],
+      value: filters.group,
+    });
+    const submit = element("button", "secondary", "Search briefs");
+    submit.type = "submit";
+    window.flowTip?.(search.querySelector("input"), "brief-search");
+    window.flowTip?.(grouping.querySelector("select"), "brief-grouping");
+    controls.append(search, scope, grouping, submit);
+    const message = status();
+    const results = element("div", "work-stack");
+    root.append(controls, message, results);
+    const nodes = new Map();
+    let records = [];
+    let latest = 0;
+
+    function display(entry) {
+      const key = `${entry.project_id}/${entry.id}`;
+      const cached = nodes.get(key);
+      if (cached?.revision === entry.revision) return cached.node;
+      const label = [briefStatuses[entry.data.status] || briefStatuses.candidate, entry.data.group,
+        entry.project_id === ctx.id ? "" : entry.project_name].filter(Boolean).join(" · ");
+      const node = element("details", "work-details brief-record");
+      node.append(element("summary", "", `${entry.data.question} · ${label}`));
+      node.addEventListener("toggle", () => {
+        if (!node.open || node.children.length > 1) return;
+        if (entry.project_id === ctx.id) node.append(ideaEditor(ctx, reading, entry.data, entry));
+        else node.append(row(button("Open research brief", () => window.openWorkspaceBrief(entry.project_id, entry.id))));
+      });
+      nodes.set(key, { revision: entry.revision, node });
+      return node;
     }
+
+    function render(groupBy) {
+      const groups = new Map();
+      for (const entry of records) {
+        const label = { group: entry.data.group?.trim(), topic: entry.project_name,
+          status: briefStatuses[entry.data.status] || briefStatuses.candidate }[groupBy] || "";
+        const key = label.toLocaleLowerCase();
+        if (!groups.has(key)) groups.set(key, { label, entries: [] });
+        groups.get(key).entries.push(entry);
+      }
+      const panels = [...groups.values()]
+        .sort((left, right) => Number(!left.label) - Number(!right.label) || left.label.localeCompare(right.label))
+        .map(({ label, entries }) => {
+          const group = element("div", "work-stack brief-group");
+          if (groupBy) group.append(element("h4", "", label || "Ungrouped"));
+          group.append(...entries.map(display));
+          return group;
+        });
+      results.replaceChildren(...panels);
+      show(message, records.length ? `${records.length} ${records.length === 1 ? "brief" : "briefs"}`
+        : "No research briefs match this search.");
+    }
+
+    async function searchBriefs() {
+      const attempt = ++latest;
+      const form = values(controls);
+      briefFilters.set(ctx.id, form);
+      const params = new URLSearchParams({ q: form.q });
+      if (form.scope === "current") params.set("project_id", ctx.id);
+      show(message, "Loading research briefs…");
+      try {
+        const data = await workflow(ctx, `research-briefs?${params}`);
+        if (ctx.signal.aborted || attempt !== latest) return;
+        records = data.items;
+        render(grouping.querySelector("select").value);
+        const target = briefTargets.get(ctx.id);
+        const destination = target && nodes.get(`${ctx.id}/${target}`)?.node;
+        if (destination?.isConnected) {
+          briefTargets.delete(ctx.id);
+          destination.open = true;
+          requestAnimationFrame(() => {
+            destination.querySelector("summary").focus({ preventScroll: true });
+            destination.scrollIntoView({ block: "start" });
+          });
+        }
+      } catch (error) {
+        if (!ctx.signal.aborted && attempt === latest) show(message, error.message, true);
+      }
+    }
+
+    controls.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void searchBriefs();
+    });
+    scope.addEventListener("change", () => void searchBriefs());
+    grouping.addEventListener("change", () => {
+      const group = grouping.querySelector("select").value;
+      briefFilters.set(ctx.id, { ...briefFilters.get(ctx.id), group });
+      render(group);
+    });
+    await searchBriefs();
   }
 
   async function fillFieldOptions(ctx, select, selected) {
@@ -960,6 +1072,7 @@
       field("constraints", "Feasibility and constraints", { type: "textarea", value: data.constraints, maxLength: 2000 }),
       field("next_step", "Next investigation step", { value: data.next_step, maxLength: 750 }),
       field("starting_point", "Starting paper or trend", { value: data.starting_point, maxLength: 1000 }),
+      field("group", "Brief group", { value: data.group, maxLength: 100, placeholder: "e.g. Energy forecasting" }),
       field("status", "Review status", {
         choices: [["candidate", "Candidate"], ["reviewed", "Reviewed"], ["selected", "Selected for this topic"]],
         value: data.status,
@@ -967,9 +1080,40 @@
       field("evidence", "Supporting papers", { choices: sources, multiple: true, value: data.evidence }),
       field("counterevidence", "Challenging or conflicting papers", { choices: sources, multiple: true, value: data.counterevidence }),
     ]);
+    const news = new Map();
+    if (data.news?.length) {
+      const references = section("Saved sources", "Keep a note on why each source is relevant to this brief.");
+      for (const story of data.news) {
+        const card = element("article", "work-card brief-news");
+        const precision = story.date_precision;
+        const dateOptions = precision === "year" ? { year: "numeric" }
+          : precision === "month" ? { year: "numeric", month: "long" } : { dateStyle: "medium" };
+        const published = new Date(story.published_at).toLocaleDateString(undefined, { ...dateOptions, timeZone: "UTC" });
+        const context = element("textarea");
+        context.rows = 2;
+        context.maxLength = 2000;
+        context.value = story.note;
+        const label = element("label", "work-field");
+        label.append(element("span", "", "Research note"), context);
+        context.setAttribute("aria-label", `Note for ${story.title}`);
+        const remove = button("Remove source", () => {
+          news.delete(story.url);
+          card.remove();
+          if (!news.size) references.hidden = true;
+        });
+        card.append(link(story.url, story.title), note(`${story.publisher} · ${published} · edition ${story.edition_day}`));
+        if (story.doi) card.append(note(`DOI ${story.doi}`));
+        card.append(label, row(remove));
+        news.set(story.url, { story, context });
+        references.append(card);
+      }
+      form.append(references);
+    }
     handleSubmit(ctx, form, "Save research brief", async () => {
-      await save(ctx, "ideas", values(form), entry);
-      refreshView();
+      const updated = { ...values(form), news: [...news.values()].map(({ story, context }) =>
+        ({ ...story, note: context.value })) };
+      await save(ctx, "ideas", updated, entry);
+      refreshView("Research brief saved.");
     });
     const block = element("div", "work-stack");
     block.append(form);
@@ -1486,7 +1630,7 @@
         checks.append(guideline);
       }
     }
-    handleSubmit(ctx, draftForm, "Save version and review", async () => {
+    const saveVersion = handleSubmit(ctx, draftForm, "Save version and review", async () => {
       await flushDraft();
       await request(ctx, `manuscripts/${draft.id}`, "PUT", {
         revision: draft.revision, autosave_version: bufferVersion, data: collect(),
@@ -1494,19 +1638,22 @@
       browserWrite(recoveryKey, null);
       refreshView("Draft version saved.");
     });
+    window.flowTip?.(saveVersion, "save-version");
     const editorSection = section("Draft editor");
+    const word = button("Download Word", async () => {
+      try {
+        await flushDraft();
+        window.location.href = route(ctx.id, `manuscripts/${draft.id}/export?format=docx`);
+      } catch (error) {
+        show(autosaveStatus, error.message, true);
+      }
+    });
+    window.flowTip?.(word, "download-word");
     const exports = row(
       download(ctx, `manuscripts/${draft.id}/export`, "Export outline and review"),
       download(ctx, `manuscripts/${draft.id}/export?format=bibtex`, "BibTeX"),
       download(ctx, `manuscripts/${draft.id}/export?format=ris`, "RIS"),
-      button("Download Word", async () => {
-        try {
-          await flushDraft();
-          window.location.href = route(ctx.id, `manuscripts/${draft.id}/export?format=docx`);
-        } catch (error) {
-          show(autosaveStatus, error.message, true);
-        }
-      }),
+      word,
       jump(checks.id, "Go to draft review")
     );
     const history = element("div", "work-stack");
@@ -1831,7 +1978,9 @@
     const endpoint = `projects/${ctx.id}/daily-reading`;
     let data = await workflow(ctx, endpoint);
     let selectedDay = "";
+    let shownDay = "";
     let loading = false;
+    let polling = false;
     let generation = 0;
 
     const schedule = section("Reading schedule");
@@ -1856,6 +2005,7 @@
     const unreadControl = onlyUnread.querySelector("input");
     const feedback = status();
     const check = button("Get today’s papers", async () => {
+      const focused = document.activeElement === check;
       loading = true;
       ++generation;
       render();
@@ -1867,10 +2017,16 @@
         if (!ctx.signal.aborted) show(feedback, error.message, true);
       } finally {
         loading = false;
-        if (!ctx.signal.aborted) render();
+        if (!ctx.signal.aborted) {
+          render();
+          if (focused && document.activeElement === document.body) {
+            (check.hidden || check.disabled ? editionControl : check).focus({ preventScroll: true });
+          }
+        }
         void refreshLibraryCount();
       }
     }, false);
+    window.flowTip?.(check, "reading-check");
     const toolbar = row(editionSelect, onlyUnread, check);
     toolbar.classList.add("daily-controls");
     const progress = note("");
@@ -1960,17 +2116,28 @@
       }
     }
 
-    async function loadEdition() {
+    function canPoll() {
+      return !document.hidden && !selectedDay && !panel.contains(document.activeElement);
+    }
+
+    async function loadEdition(quiet = false) {
       if (loading) return;
       const requestId = ++generation;
       try {
         const next = await workflow(ctx, endpoint + (selectedDay ? `?day=${encodeURIComponent(selectedDay)}` : ""));
-        if (!ctx.signal.aborted && requestId === generation) {
+        if (!ctx.signal.aborted && requestId === generation && (!quiet || canPoll())) {
+          const changed = selectedDay !== shownDay || JSON.stringify(next) !== JSON.stringify(data);
           data = next;
-          render();
+          shownDay = selectedDay;
+          if (changed) render();
+          if (!quiet) show(feedback, "");
         }
       } catch (error) {
-        if (!ctx.signal.aborted && requestId === generation) show(feedback, error.message, true);
+        if (!ctx.signal.aborted && requestId === generation && !quiet) {
+          selectedDay = shownDay;
+          editionControl.value = shownDay;
+          show(feedback, error.message, true);
+        }
       }
     }
     editionControl.addEventListener("change", () => { selectedDay = editionControl.value; void loadEdition(); });
@@ -1978,7 +2145,15 @@
     document.addEventListener("academic-paper-activity", (event) => {
       if (data.edition?.papers.some((entry) => entry.paper.library_id === event.detail.library_id)) void loadEdition();
     }, { signal: ctx.signal });
-    const poll = window.setInterval(() => { if (!document.hidden) void loadEdition(); }, 40000);
+    const poll = window.setInterval(async () => {
+      if (loading || polling || !canPoll()) return;
+      polling = true;
+      try {
+        await loadEdition(true);
+      } finally {
+        polling = false;
+      }
+    }, 40000);
     ctx.signal.addEventListener("abort", () => window.clearInterval(poll), { once: true });
     render();
   }
@@ -2002,7 +2177,13 @@
     const panel = document.getElementById(view);
     const [title, description] = views[view];
     const intro = element("header", "work-intro");
-    intro.append(element("h2", "", title), note(description));
+    const heading = element("div");
+    heading.append(element("h2", "", title), note(description));
+    intro.append(heading);
+    if (view === "today-view") {
+      intro.classList.add("today-intro");
+      intro.append(button("Open Daily Newspaper", () => selectView(document.getElementById("newspaper-tab"), true)));
+    }
     panel.replaceChildren(intro);
     const ctx = { id: selectedProjectId(), signal: controller.signal };
     if (!ctx.id && !["inbox-view", "daily-view", "today-view", "submissions-view", "dossier-view"].includes(view)) {

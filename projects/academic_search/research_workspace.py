@@ -14,7 +14,7 @@ from . import discovery, submission_sources
 from .project_store import ProjectStore, WorkspaceConflict
 from .submission_calendar import calendar_entries, calendar_export
 from .workspace_models import (
-    DiscoveryRequest, DossierActivity, DossierProfile, DossierRule, Manuscript,
+    BriefFromNews, DiscoveryRequest, DossierActivity, DossierProfile, DossierRule, Manuscript,
     ReadingNotes, ReadingSource, ResearchIdea, SubmissionOpportunity, SubmissionTracking,
 )
 from .workspace_reports import (
@@ -277,6 +277,30 @@ def workspace_router(get_store, get_openalex, serialize_paper):
     async def gap_suggestions(project_id: str, store=Depends(project_store)):
         return {"items": _suggest_gaps(store.workspace_items(project_id, "reading", 250))}
 
+    @router.post("/ideas/from-news", status_code=201)
+    def save_news_to_brief(project_id: str, selection: BriefFromNews, store=Depends(project_store)):
+        day = selection.day.isoformat()
+        story = store.newspaper.publication_source(day, selection.section_id, selection.url)
+        if not story:
+            raise HTTPException(404, "This publication was not found in that newspaper section.")
+        news = {key: story.get(key) for key in (
+            "url", "title", "publisher", "published_at", "doi", "work_type", "date_precision", "section",
+        )}
+        news.update(edition_day=day, note=selection.note)
+
+        item_id = selection.brief_id
+        if not item_id:
+            seed = f"{story['url']}\n{selection.question}".encode()
+            item_id = "news-" + sha256(seed).hexdigest()[:32]
+        with store._lock:
+            brief = _item(store, project_id, "ideas", item_id, required=bool(selection.brief_id))
+            data = brief["data"] if brief else {"question": selection.question}
+            saved_news = data.get("news", [])
+            if any(item["url"] == news["url"] for item in saved_news):
+                return brief
+            updated = _validate(ResearchIdea, {**data, "news": [*saved_news, news]})
+            return _write(store, project_id, "ideas", updated, item_id, brief["revision"] if brief else 0)
+
     @router.get("/submission-search")
     async def search_submissions(q: str = Query(min_length=2, max_length=160), store=Depends(project_store),
                                  searcher=Depends(get_openalex)):
@@ -412,6 +436,16 @@ def workspace_router(get_store, get_openalex, serialize_paper):
 
         if section == "ideas":
             _reading(store, project_id, data["evidence"] + data["counterevidence"])
+            saved_news = {item["url"]: item for item in (current or {}).get("news", [])}
+            if "news" in payload.data:
+                links = [item["url"] for item in data["news"]]
+                if len(links) != len(set(links)) or any(url not in saved_news for url in links):
+                    raise HTTPException(422, "Add new links from the Daily Newspaper.")
+                data["news"] = [{**saved_news[item["url"]], "note": item["note"]} for item in data["news"]]
+            else:
+                data["news"] = list(saved_news.values())
+            if "group" not in payload.data:
+                data["group"] = (current or {}).get("group", "")
         elif section == "submissions":
             tracked = store.publishing.watched_call(project_id, item_id) if item_id else None
             if tracked and data["source_url"] != tracked["source_url"]:

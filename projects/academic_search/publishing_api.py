@@ -76,6 +76,25 @@ def _evidence(store, project_id, settings):
 def router_for_publishing(get_store, get_openalex):
     router = APIRouter(prefix="/api/v1", tags=["Academic assistant workspace"])
 
+    @router.get("/research-briefs")
+    def search_briefs(response: Response, q: str = Query("", max_length=250),
+                      project_id: Optional[str] = Query(None, max_length=90), store=Depends(get_store)):
+        response.headers["Cache-Control"] = "no-store"
+        terms = q.casefold().split()
+        matches = []
+        for entry in store.all_workspace_items("ideas"):
+            if project_id and entry["project_id"] != project_id:
+                continue
+            data = entry["data"]
+            fields = [entry["project_name"], *(data.get(key, "") for key in (
+                "question", "rationale", "group", "method", "data_source", "constraints", "next_step", "starting_point",
+            ))]
+            fields.extend(story.get(key) or "" for story in data.get("news", []) for key in ("title", "publisher", "note", "doi"))
+            searchable = " ".join(fields).casefold()
+            if all(term in searchable for term in terms):
+                matches.append(entry)
+        return {"items": matches}
+
     @router.get("/today")
     def today(response: Response, store=Depends(get_store)):
         response.headers["Cache-Control"] = "no-store"
