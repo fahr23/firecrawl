@@ -406,6 +406,15 @@ Same query params as sentiment history.
 
 Same shape as `POST /sentiment/batch`.
 
+#### `POST /fundamental/collect` and `GET /fundamental/collection-status`
+
+Start a bounded background collection of KAP financial statements. The start
+request returns HTTP 409 if a batch is already running. Poll the status endpoint
+for `idle`, `running`, `completed`, or `failed`. `completed` means every ticker
+was attempted. Compare the `fetched` and `failed` counts to distinguish full
+success, partial success, and a batch with no successful fetches. An unexpected
+error that aborts the batch sets `status` to `failed` and records `finished_at`.
+
 ---
 
 ### News (KAP / Portal announcements)

@@ -54,9 +54,9 @@ def make_client(db) -> TestClient:
     return TestClient(app)
 
 
-def _wait(state, timeout=3.0):
+def _wait(state, timeout=3.0, *, status="completed"):
     deadline = time.monotonic() + timeout
-    while state["status"] != "completed" and time.monotonic() < deadline:
+    while state["status"] != status and time.monotonic() < deadline:
         time.sleep(0.02)
 
 
@@ -175,6 +175,23 @@ class TestFundamentalCollect:
 
         assert r.json()["tickers"] == ["THYAO", "AKBNK"]
         assert external_analysis._kap_fundamental_collection_state["failed"] == 2  # nothing parsed, never faked
+
+    def test_aborted_run_reports_terminal_failure(self):
+        from scrapers.kap_scraper import KAPScraper
+
+        db = FakeDB()
+        with patch.object(db, "execute", side_effect=RuntimeError("cannot save attempt")), \
+             patch.object(KAPScraper, "scrape_financial_statements", AsyncMock(return_value={"processed": 1})), \
+             patch("infrastructure.contracts.instrument_identity_map.resolve_member_oid", return_value="oid"):
+            with make_client(db) as client:
+                response = client.post("/api/external/v1/fundamental/collect", json={"tickers": ["THYAO"]})
+                assert response.status_code == 200
+                _wait(external_analysis._kap_fundamental_collection_state, status="failed")
+                state = client.get("/api/external/v1/fundamental/collection-status").json()
+
+        assert state["status"] == "failed"
+        assert state["finished_at"] is not None
+        assert state["completed"] == 0
 
     def test_concurrent_run_is_refused(self):
         running = MagicMock()

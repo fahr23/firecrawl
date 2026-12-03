@@ -15,8 +15,10 @@ The Data Hub API with its own Firecrawl stack, in its own namespace.
   `rabbitmq`. The `collector-window` CronJob (daily 07:00 Europe/Istanbul) wakes them
   with 1 replica each, collects KAP, news and (if `SOCIAL_TICKERS` is set) X, then
   scales them back to 0 before running the YouTube and İş Yatırım collections. Peak
-  during the window is ≈2–3 GiB. `collector-window-sleeper` puts the stack back to 0
-  hourly if a collect run died before cleaning up.
+  during the window is ≈2–3 GiB. The collector retries failed KAP status checks.
+  Partial or failed KAP batches make the job fail after the direct collections run.
+  If the wait expires or the collector pod stops, `collector-window-sleeper`
+  rechecks hourly and scales down only after confirming KAP is inactive.
 - One Postgres holds both the finance data (database `turkish_financial`) and
   Firecrawl's job queue (database `postgres`).
 
