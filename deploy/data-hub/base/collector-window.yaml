@@ -110,8 +110,8 @@ spec:
             configMap:
               name: collector-window-script
 ---
-# Safety net: if a collect pod is killed before its cleanup runs, this puts
-# the Firecrawl stack back to 0 within the hour.
+# Safety net: recheck the collector pods and KAP status each hour before scaling
+# Firecrawl to 0. A KAP batch can continue after the collect pod exits.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
